@@ -1,7 +1,7 @@
 # Progress Pengerjaan — LMS NUURUSSAADAH
 
 > Terakhir diperbarui: 2026-11-18
-> Status keseluruhan: **CP-1 SELESAI**, siap lanjut CP-2
+> Status keseluruhan: **CP-2 SELESAI**, siap lanjut CP-3
 
 ---
 
@@ -11,7 +11,7 @@
 |---|---|---|
 | CP-0 | Inisialisasi proyek | ✅ Selesai |
 | CP-1 | Prisma & database | ✅ Selesai |
-| CP-2 | Auth & RBAC | ⏳ Belum |
+| CP-2 | Auth & RBAC | ✅ Selesai |
 | CP-3 | Layout dashboard | ⏳ Belum |
 | CP-4 | Kelas & enrollment | ⏳ Belum |
 | CP-5 | Materi | ⏳ Belum |
@@ -162,14 +162,13 @@ npx prisma db seed
 
 ---
 
-## 8. Langkah Berikutnya (CP-2)
+## 8. Langkah Berikutnya (CP-3)
 
-1. Install `next-auth@beta` (Auth.js v5) + `@auth/prisma-adapter` bila diperlukan.
-2. Konfigurasi credentials provider + bcrypt.
-3. Halaman `/login` dengan validasi Zod.
-4. Simpan `role` di session/JWT.
-5. Middleware proteksi route `/admin`, `/guru`, `/siswa`.
-6. Helper `getSession` / `requireRole` di server.
+1. Buat layout dashboard bersama (`src/app/(dashboard)/layout.tsx`) dengan sidebar/topbar.
+2. Komponen navigasi menu per role (Admin/Guru/Siswa).
+3. Ganti halaman `/admin`, `/guru`, `/siswa` agar memakai layout tersebut.
+4. Komponen bersama: table, form, dialog, empty state.
+5. Halaman profil + aksi logout di topbar.
 
 ---
 
@@ -282,5 +281,64 @@ npx prisma db seed
 
 ---
 
-### CP-2 — Autentikasi & RBAC ⏳ Belum dimulai
+### CP-2 — Autentikasi & RBAC ✅
+
+**Tujuan:** Login aman dan pembatasan akses per role (Admin/Guru/Siswa).
+
+**Yang dikerjakan:**
+
+1. **Paket**
+   - `npm install next-auth@beta zod --production=false` → `next-auth` **5.0.0-beta.32**, `zod` **4.6.7**.
+   - `npm install -D cross-env` untuk memaksa `NODE_ENV=development` pada script dev.
+
+2. **Konfigurasi Auth.js v5 (split config)**
+   - `src/lib/auth.config.ts` — konfigurasi edge-safe (tanpa Prisma/bcrypt): `session.strategy = "jwt"`, `pages.signIn = "/login"`, `trustHost: true`, `secret: process.env.AUTH_SECRET`, plus callback `jwt`, `session`, dan `authorized`.
+   - `src/lib/auth.ts` — konfigurasi penuh dengan `Credentials` provider; `authorize` memakai Zod, `prisma.user.findUnique`, dan `bcrypt.compare`. Export `handlers`, `auth`, `signIn`, `signOut`.
+   - Pemisahan ini penting agar `proxy.ts` tidak membawa Prisma ke runtime proxy.
+
+3. **Route handler**
+   - `src/app/api/auth/[...nextauth]/route.ts` → `export const { GET, POST } = handlers`.
+
+4. **Tipe sesi**
+   - `src/types/next-auth.d.ts` — augmentasi `Session.user` (`id`, `role`) dan `JWT` (`id`, `role`).
+
+5. **Otorisasi**
+   - `src/lib/roles.ts` — `ROLE_HOME` (ADMIN→`/admin`, GURU→`/guru`, SISWA→`/siswa`) dan `PROTECTED_PREFIXES`.
+   - `src/lib/access.ts` — `getSession()`, `requireUser()`, `requireRole(...roles)` (redirect ke `/login` bila belum login, redirect ke home role bila role tidak cocok).
+
+6. **Server Actions**
+   - `src/app/actions/auth.ts` — `loginAction` (validasi Zod, `signIn("credentials", { redirect: false })`, tangani `AuthError`, lalu `redirect(ROLE_HOME[role])`) dan `logoutAction` (`signOut({ redirectTo: "/login" })`).
+
+7. **UI**
+   - `src/app/login/page.tsx` + `login-form.tsx` (client, `useActionState`, Card/Input/Label/Alert shadcn, tombol pending state).
+   - `npx shadcn@latest add input label card alert -y`.
+   - Halaman dashboard minimal: `src/app/admin/page.tsx`, `src/app/guru/page.tsx`, `src/app/siswa/page.tsx` (memakai `requireRole` + tombol logout).
+   - `src/app/page.tsx` — root redirect ke dashboard sesuai sesi atau `/login`.
+
+8. **Proteksi route (Next 16)**
+   - Catatan penting: **Next.js 16 men-deprecate `middleware.ts` menjadi `proxy.ts`** (default Node.js runtime).
+   - `src/proxy.ts` — memakai `NextAuth(authConfig).auth` sebagai handler; redirect ke `/login?from=...` bila belum login, dan redirect ke home role bila role tidak sesuai. `matcher: ["/admin/:path*", "/guru/:path*", "/siswa/:path*"]`.
+
+9. **Masalah & perbaikan**
+   - Build gagal: `Next.js encountered uncached or runtime data during prerendering` pada `/admin` (Cache Components memblokir `auth()` saat prerender). Solusi resmi: `export const instant = false` pada halaman yang membaca sesi (`/`, `/login`, `/admin`, `/guru`, `/siswa`).
+   - Endpoint `/api/auth/csrf` mengembalikan 500 "problem with the server configuration". Penyebab: environment global `NODE_ENV=production` sehingga `next dev` jalan dalam mode produksi. Solusi: jalankan dev dengan `NODE_ENV=development`, dan `package.json` sekarang memakai `cross-env NODE_ENV=development next dev`.
+
+10. **Verifikasi runtime (dev server port 3123)**
+    - `GET /login` → **200**
+    - `GET /api/auth/csrf` → **200** + token
+    - Login `admin@lms.test` / `password123` → **302** (sukses)
+    - `GET /admin` sebagai admin → **200**
+    - `GET /siswa` sebagai admin → **307** (ditolak & diarahkan ke home role)
+    - `GET /admin` tanpa sesi → **307** ke `/login`
+    - `npm run build` → **berhasil**; route terdaftar: `/`, `/login`, `/admin`, `/guru`, `/siswa`, `/api/auth/[...nextauth]`; `ƒ Proxy (Middleware)` aktif.
+
+**File yang dibuat:** `src/lib/auth.ts`, `src/lib/auth.config.ts`, `src/lib/roles.ts`, `src/lib/access.ts`, `src/types/next-auth.d.ts`, `src/proxy.ts`, `src/app/actions/auth.ts`, `src/app/login/page.tsx`, `src/app/login/login-form.tsx`, `src/app/admin/page.tsx`, `src/app/guru/page.tsx`, `src/app/siswa/page.tsx`, `src/components/ui/{input,label,card,alert}.tsx`.
+
+**File yang diubah:** `src/app/page.tsx`, `package.json`, `.env` (tidak berubah isi, hanya dipakai).
+
+**Hasil:** Setiap role dapat login dan diarahkan ke dashboard-nya; role lain ditolak; route terproteksi berfungsi.
+
+---
+
+### CP-3 — Layout Dashboard ⏳ Belum dimulai
 
