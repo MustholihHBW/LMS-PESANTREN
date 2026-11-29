@@ -170,3 +170,117 @@ npx prisma db seed
 4. Simpan `role` di session/JWT.
 5. Middleware proteksi route `/admin`, `/guru`, `/siswa`.
 6. Helper `getSession` / `requireRole` di server.
+
+---
+
+## 9. Catatan Rinci per Checkpoint
+
+> Setiap CP yang selesai wajib dicatat di sini: apa yang dikerjakan, file yang dibuat, perintah yang dijalankan, dan hasil verifikasinya.
+
+### CP-0 — Inisialisasi Proyek ✅
+
+**Tujuan:** Menyiapkan lingkungan dan kerangka proyek Next.js.
+
+**Yang dikerjakan:**
+
+1. **Pemeriksaan lingkungan**
+   - Direktori `D:\LMS-NUURUSSAADAH` awalnya hanya berisi `.commandcode/` dan `docs/`.
+   - Git tersedia di `C:\Program Files\Git\cmd\git.exe`; Node.js v24.11.1; npm 11.6.2.
+   - Docker, XAMPP, Laragon, MySQL/MariaDB belum ada. Package manager: winget v1.29.380, Chocolatey 2.5.1.
+
+2. **Instalasi MariaDB**
+   - Pencarian paket: `winget search MariaDB --source winget --accept-source-agreements` → paket `MariaDB.Server` 13.0.2.
+   - Instalasi: `winget install --id MariaDB.Server -e --source winget --accept-source-agreements --accept-package-agreements`.
+   - Data directory sudah terinisialisasi otomatis (ada `mysql`, `sys`, `performance_schema`, `test`).
+   - Registrasi service: `mysqld.exe --install MariaDB --defaults-file="C:\Program Files\MariaDB 13.0\data\my.ini"`.
+   - Menjalankan service: `net start MariaDB` → RUNNING.
+   - Uji koneksi: `mysql -u root -e "SELECT VERSION();"` → `13.0.2-MariaDB`.
+
+3. **Pembuatan database**
+   - `CREATE DATABASE IF NOT EXISTS lms_nuurussaadah CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;`
+   - Verifikasi `SHOW DATABASES LIKE 'lms_nuurussaadah';` → ada.
+
+4. **Inisialisasi git**
+   - `git init` → repo dibuat, branch awal `master` (kemudian di-rename `main`).
+   - `.gitignore` dibuat dari template Next.js + tambahan entri Prisma dan `.commandcode/`.
+
+5. **Scaffold Next.js**
+   - Scaffold di folder sementara (root sudah berisi `docs/` & `.commandcode/`):
+     `npx create-next-app@latest scaffold --ts --tailwind --eslint --app --src-dir --import-alias "@/*" --use-npm --skip-install --turbopack --yes`
+   - Menyalin ke root dengan robocopy, mengecualikan `.git`, `node_modules`, dan `.gitignore` milik sendiri.
+   - `package.json`: nama diubah dari `scaffold` menjadi `lms-nuurussaadah`.
+
+6. **Instalasi dependency**
+   - `npm install` awalnya hanya memasang 27 paket (devDependencies terlewat).
+   - Penyebab ditemukan: `NODE_ENV=production` + `npm config omit=dev`.
+   - Perbaikan: `npm install --production=false` → 271 paket dev terpasang; ditambah `.npmrc` berisi `include=dev`.
+
+7. **shadcn/ui**
+   - `npx shadcn@latest init -d -y` → membuat `components.json`, `src/components/ui/button.tsx`, `src/lib/utils.ts`, dan memperbarui `src/app/globals.css`.
+
+8. **Environment**
+   - `.env` → `DATABASE_URL`, `AUTH_SECRET`.
+   - `.env.example` → template.
+
+9. **Verifikasi**
+   - Build pertama gagal: `Cannot find module '@tailwindcss/turbopack'`.
+   - Penyebab: cache `.next` dibuat saat paket belum terpasang.
+   - Solusi: `rmdir /s /q .next` lalu `npm run build` → **berhasil** (4 halaman statis).
+
+**File yang dibuat/diubah:** `.gitignore`, `.npmrc`, `.env`, `.env.example`, `package.json`, `package-lock.json`, `components.json`, `next.config.ts`, `tsconfig.json`, `eslint.config.mjs`, `src/app/*`, `src/components/ui/button.tsx`, `src/lib/utils.ts`, `public/*`, `AGENTS.md`, `README.md`.
+
+**Hasil:** `npm run build` lolos; aplikasi Next.js + Tailwind + shadcn siap dikembangkan.
+
+---
+
+### CP-1 — Fondasi Prisma & Database ✅
+
+**Tujuan:** ORM dan skema data siap, database ter-migrasi.
+
+**Yang dikerjakan:**
+
+1. **Instalasi Prisma**
+   - `npm install @prisma/client --production=false` dan `npm install -D prisma --production=false`.
+   - Versi awal terpasang **Prisma 8.0.0-rc.34**; `prisma migrate dev` tidak tersedia (alur baru `contract emit` → `migration plan` → `db migrate`).
+   - Pembuatan contract gagal karena `prisma.config.ts` wajib berisi `adapter`, `family`, `target`.
+   - Keputusan: turun ke **Prisma 7.10.1** (`npm install @prisma/client@7.10.1`, `npm install -D prisma@7.10.1`).
+
+2. **Adaptasi Prisma 7**
+   - Prisma 7 menolak `url` di blok `datasource` → dihapus dari `prisma/schema.prisma`.
+   - Dokumentasi resmi dibaca (`prisma-config-reference` v7): perlu `prisma.config.ts` dengan `datasource.url` dan `import "dotenv/config"`.
+   - Paket tambahan: `npm install @prisma/adapter-mariadb --production=false`, `npm install -D dotenv --production=false`.
+
+3. **Skema data**
+   - `prisma/schema.prisma` berisi 12 model: `User`, `Class`, `Enrollment`, `Material`, `Assignment`, `Submission`, `Grade`, `Quiz`, `Question`, `Option`, `QuizAttempt`, `Answer`.
+   - Enum: `Role` (ADMIN, GURU, SISWA), `SubmissionStatus` (BELUM, TERKUMPUL, TERLAMBAT).
+   - Relasi, unique constraint (`studentId_classId`, `assignmentId_studentId`, `quizId_studentId`, `attemptId_questionId`), dan index sudah ditentukan.
+
+4. **Konfigurasi**
+   - `prisma.config.ts`: `schema`, `migrations.path`, `migrations.seed`, `datasource.url` dari `env("DATABASE_URL")`.
+   - `migrations.seed`: `tsx prisma/seed.ts`.
+
+5. **Migrasi**
+   - `npx prisma migrate dev --name init` → migrasi `20261118032601_init` dibuat dan diterapkan.
+   - `npx prisma generate` → Prisma Client v7.10.1 ter-generate.
+
+6. **Prisma Client singleton**
+   - `src/lib/prisma.ts`: `new PrismaClient({ adapter: new PrismaMariaDb(process.env.DATABASE_URL!) })`, disimpan di `globalThis` saat non-production.
+
+7. **Seed**
+   - Paket: `npm install bcryptjs --production=false`, `npm install -D tsx --production=false`.
+   - `prisma/seed.ts` membuat: 4 user (1 admin, 1 guru, 2 siswa), 1 kelas, 2 enrollment, 1 materi, 1 tugas, 1 kuis dengan 2 soal pilihan ganda.
+   - Password semua akun demo di-hash bcrypt dari `password123`.
+   - `npx prisma db seed` → berhasil.
+
+8. **Verifikasi**
+   - Query langsung ke database: `users=4, classes=1, quizzes=1, questions=2`.
+   - `npm run build` → **berhasil**.
+
+**File yang dibuat:** `prisma/schema.prisma`, `prisma/migrations/20261118032601_init/migration.sql`, `prisma/migrations/migration_lock.toml`, `prisma.config.ts`, `prisma/seed.ts`, `src/lib/prisma.ts`.
+
+**Hasil:** Database `lms_nuurussaadah` sinkron dengan schema, data demo tersedia, Prisma Client siap dipakai di server.
+
+---
+
+### CP-2 — Autentikasi & RBAC ⏳ Belum dimulai
+
