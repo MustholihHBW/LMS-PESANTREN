@@ -1,7 +1,7 @@
 # Progress Pengerjaan — LMS NUURUSSAADAH
 
 > Terakhir diperbarui: 2026-11-18
-> Status keseluruhan: **CP-2 SELESAI**, siap lanjut CP-3
+> Status keseluruhan: **CP-3 SELESAI**, siap lanjut CP-4
 
 ---
 
@@ -12,7 +12,7 @@
 | CP-0 | Inisialisasi proyek | ✅ Selesai |
 | CP-1 | Prisma & database | ✅ Selesai |
 | CP-2 | Auth & RBAC | ✅ Selesai |
-| CP-3 | Layout dashboard | ⏳ Belum |
+| CP-3 | Layout dashboard | ✅ Selesai |
 | CP-4 | Kelas & enrollment | ⏳ Belum |
 | CP-5 | Materi | ⏳ Belum |
 | CP-6 | Tugas & submission | ⏳ Belum |
@@ -162,13 +162,14 @@ npx prisma db seed
 
 ---
 
-## 8. Langkah Berikutnya (CP-3)
+## 8. Langkah Berikutnya (CP-4)
 
-1. Buat layout dashboard bersama (`src/app/(dashboard)/layout.tsx`) dengan sidebar/topbar.
-2. Komponen navigasi menu per role (Admin/Guru/Siswa).
-3. Ganti halaman `/admin`, `/guru`, `/siswa` agar memakai layout tersebut.
-4. Komponen bersama: table, form, dialog, empty state.
-5. Halaman profil + aksi logout di topbar.
+1. Server Actions CRUD kelas (buat/ubah/hapus) dengan validasi Zod.
+2. Admin: daftar kelas + assign guru.
+3. Guru: daftar kelas yang diampu.
+4. Enroll siswa ke kelas (admin/guru) dengan `Enrollment`.
+5. Siswa: daftar kelas yang diikuti + detail kelas.
+6. Komponen tabel data (shadcn `table`, `dialog`, `select`).
 
 ---
 
@@ -340,5 +341,63 @@ npx prisma db seed
 
 ---
 
-### CP-3 — Layout Dashboard ⏳ Belum dimulai
+### CP-3 — Layout & Dashboard per Role ✅
+
+**Tujuan:** Kerangka UI dan navigasi untuk tiap role (Admin/Guru/Siswa).
+
+**Yang dikerjakan:**
+
+1. **Komponen UI tambahan**
+   - `npx shadcn@latest add separator avatar dropdown-menu sheet badge -y`.
+
+2. **Definisi navigasi**
+   - `src/lib/nav.ts` — `NAV_ITEMS` per role dan `SHARED_NAV`. Ikon disimpan sebagai **nama** (`NavIconName`: `dashboard`, `book`, `users`, `clipboard`, `graduation`, `file`, `user`) agar data tetap serializable.
+   - `src/components/dashboard/nav-icons.tsx` (`"use client"`) — memetakan nama ikon ke komponen Lucide.
+
+3. **Komponen dashboard**
+   - `sidebar-nav.tsx` (client, `usePathname` untuk status aktif).
+   - `sidebar.tsx` — sidebar desktop (w-64) dengan branding & label role.
+   - `mobile-nav.tsx` — Sheet drawer untuk layar kecil (`md:hidden`).
+   - `user-menu.tsx` — dropdown avatar + email + badge role + aksi logout.
+   - `page-header.tsx` — judul, deskripsi, slot actions.
+   - `stat-card.tsx` — kartu statistik dengan ikon.
+   - `empty-state.tsx` — placeholder ketika data belum ada.
+   - `dashboard-shell.tsx` — shell penyusun sidebar + topbar + main.
+
+4. **Layout per role**
+   - `src/app/admin/layout.tsx`, `src/app/guru/layout.tsx`, `src/app/siswa/layout.tsx` — masing-masing `requireRole(...)` lalu membungkus `DashboardShell`.
+
+5. **Halaman**
+   - Dashboard dengan statistik dari Prisma:
+     - Admin: total pengguna, kelas, kuis.
+     - Guru: kelas diampu, materi, tugas (difilter `teacherId`).
+     - Siswa: kelas diikuti, tugas, kuis (difilter kelas yang di-enroll).
+   - Halaman menu per role (placeholder + empty state yang menunjuk CP terkait):
+     - Admin: `/admin/pengguna`, `/admin/kelas`, `/admin/nilai`
+     - Guru: `/guru/kelas`, `/guru/materi`, `/guru/tugas`, `/guru/kuis`
+     - Siswa: `/siswa/kelas`, `/siswa/tugas`, `/siswa/nilai`
+   - `src/app/profil/page.tsx` — detail akun (nama, email, role) + logout.
+   - `src/app/layout.tsx` — metadata diubah ke "LMS Nuurussaadah".
+
+6. **Masalah & perbaikan**
+   - **shadcn/Base UI tidak memakai `asChild`** → type error. Diganti prop `render` (`<Button />` untuk `SheetTrigger`, `<button type="submit" />` untuk `DropdownMenuItem`).
+   - **Error prerender**: `Next.js encountered the unstable value Date.now() while prerendering` pada `/admin` (Prisma memakai waktu internal saat prerender). Solusi: `await connection()` dari `next/server` di awal halaman dashboard (sebelum query Prisma).
+   - **Error runtime 500 pada semua halaman dashboard**: `Functions cannot be passed directly to Client Components` — ikon Lucide (komponen/fungsi) dikirim lewat props dari Server Component ke Client Component. Solusi: `NAV_ITEMS` menyimpan nama ikon (string) dan resolusi ke komponen dilakukan di client.
+
+7. **Verifikasi runtime** (dev server, login nyata per role)
+   - Admin: `/admin`, `/admin/kelas`, `/admin/pengguna`, `/admin/nilai`, `/profil` → semua **200**.
+   - Guru: `/guru`, `/guru/kelas`, `/guru/materi`, `/guru/tugas`, `/guru/kuis` → semua **200**.
+   - Siswa: `/siswa`, `/siswa/kelas`, `/siswa/tugas`, `/siswa/nilai` → semua **200**.
+   - Uji silang: siswa mengakses `/admin` → **307** dengan `Location: /siswa` (ditolak, bukan bocor).
+   - `npm run build` → **berhasil**, 17 route terdaftar.
+
+**File yang dibuat:** `src/lib/nav.ts`, `src/components/dashboard/{nav-icons,sidebar-nav,sidebar,mobile-nav,user-menu,page-header,stat-card,empty-state,dashboard-shell}.tsx`, `src/app/{admin,guru,siswa}/layout.tsx`, halaman menu `admin/{pengguna,kelas,nilai}`, `guru/{kelas,materi,tugas,kuis}`, `siswa/{kelas,tugas,nilai}`, `src/app/profil/page.tsx`, `src/components/ui/{separator,avatar,dropdown-menu,sheet,badge}.tsx`.
+
+**File yang diubah:** `src/app/{admin,guru,siswa}/page.tsx`, `src/app/layout.tsx`.
+
+**Hasil:** Setiap role punya dashboard dan navigasi sendiri, responsif (sidebar desktop + drawer mobile), dan terproteksi sesuai role.
+
+---
+
+### CP-4 — Kelas & Enrollment ⏳ Belum dimulai
 
