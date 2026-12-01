@@ -1,7 +1,7 @@
 # Progress Pengerjaan — LMS NUURUSSAADAH
 
 > Terakhir diperbarui: 2026-11-18
-> Status keseluruhan: **CP-3 SELESAI**, siap lanjut CP-4
+> Status keseluruhan: **CP-4 SELESAI**, siap lanjut CP-5
 
 ---
 
@@ -13,7 +13,7 @@
 | CP-1 | Prisma & database | ✅ Selesai |
 | CP-2 | Auth & RBAC | ✅ Selesai |
 | CP-3 | Layout dashboard | ✅ Selesai |
-| CP-4 | Kelas & enrollment | ⏳ Belum |
+| CP-4 | Kelas & enrollment | ✅ Selesai |
 | CP-5 | Materi | ⏳ Belum |
 | CP-6 | Tugas & submission | ⏳ Belum |
 | CP-7 | Nilai | ⏳ Belum |
@@ -162,14 +162,13 @@ npx prisma db seed
 
 ---
 
-## 8. Langkah Berikutnya (CP-4)
+## 8. Langkah Berikutnya (CP-5)
 
-1. Server Actions CRUD kelas (buat/ubah/hapus) dengan validasi Zod.
-2. Admin: daftar kelas + assign guru.
-3. Guru: daftar kelas yang diampu.
-4. Enroll siswa ke kelas (admin/guru) dengan `Enrollment`.
-5. Siswa: daftar kelas yang diikuti + detail kelas.
-6. Komponen tabel data (shadcn `table`, `dialog`, `select`).
+1. Server Actions CRUD materi per kelas (guru hanya kelas miliknya).
+2. Penyimpanan file/link materi (upload lokal di `public/` atau URL eksternal).
+3. Halaman guru: daftar + form materi di detail kelas.
+4. Halaman siswa: daftar materi di detail kelas dan akses unduh/buka.
+5. Batasi akses materi: siswa hanya untuk kelas yang diikuti.
 
 ---
 
@@ -399,5 +398,52 @@ npx prisma db seed
 
 ---
 
-### CP-4 — Kelas & Enrollment ⏳ Belum dimulai
+### CP-4 — Kelas & Enrollment ✅
+
+**Tujuan:** Manajemen kelas dan keanggotaan (enrollment) dengan kontrol akses per role.
+
+**Yang dikerjakan:**
+
+1. **Komponen UI**
+   - `npx shadcn@latest add table dialog select textarea -y`.
+
+2. **Validasi**
+   - `src/lib/validators/class.ts` — `classSchema` (name 2–100 char, description ≤2000, teacherId wajib), `enrollSchema`, dan tipe `ActionResult`.
+
+3. **Server Actions** (`src/app/actions/classes.ts`)
+   - `createClassAction` / `updateClassAction` — khusus ADMIN, validasi Zod, `revalidatePath` untuk ketiga halaman kelas.
+   - `deleteClassAction` — khusus ADMIN.
+   - `enrollStudentAction` — ADMIN & GURU; guru hanya boleh kelas miliknya (`teacherId` dicek), target wajib user ber-role SISWA.
+   - `unenrollStudentAction` — ADMIN & GURU dengan cek kepemilikan kelas.
+
+4. **Komponen kelas**
+   - `class-form.tsx` — form bersama (nama, deskripsi, Select guru), `useActionState`, tutup dialog saat sukses.
+   - `create-class-dialog.tsx`, `edit-class-dialog.tsx`, `delete-class-button.tsx`.
+   - `enroll-student-dialog.tsx` (Select siswa yang belum terdaftar), `unenroll-button.tsx`.
+
+5. **Halaman**
+   - Admin: `/admin/kelas` (tabel kelas + guru + jumlah siswa + aksi) dan `/admin/kelas/[id]` (detail, daftar siswa, tambah/keluarkan siswa).
+   - Guru: `/guru/kelas` (hanya kelas `teacherId` sendiri) dan `/guru/kelas/[id]` (kelola enrollment, `findFirst` dengan filter `teacherId` → 404 bila bukan miliknya).
+   - Siswa: `/siswa/kelas` (kartu kelas yang diikuti + jumlah materi/tugas) dan `/siswa/kelas/[id]` (detail, validasi keanggotaan via `Enrollment` → 404 bila bukan anggota).
+
+6. **Catatan teknis & perbaikan**
+   - Base UI: `DialogTrigger`/`Button`/`Select` memakai prop `render`, bukan `asChild`.
+   - `Select` Base UI menerima `name` sehingga nilai ikut terkirim di `FormData` (tidak perlu state tambahan).
+   - Halaman detail memakai `params: Promise<{id}>` + `await params` (Next 16), `connection()` sebelum query Prisma, dan `notFound()` untuk data tidak sah.
+
+7. **Verifikasi**
+   - Build: **berhasil**, 22 route (`/admin/kelas/[id]`, `/guru/kelas/[id]`, `/siswa/kelas/[id]` terdaftar sebagai Partial Prerender).
+   - Uji DB (skrip sementara, lalu dihapus): create class → sukses; enroll → sukses; **enroll duplikat ditolak** oleh `@@unique([studentId, classId])`; delete enrollment + class → cleanup bersih.
+   - Uji HTTP: admin `/admin/kelas` 200; detail kelas 200 untuk admin, guru, dan siswa (masing-masing sesuai keanggotaan); kelas tidak ada → **404**; siswa membuka `/guru/kelas/[id]` dan `/admin/kelas/[id]` → **307** ke `/siswa`.
+   - Dev server dihentikan dan port 3123 dipastikan bebas.
+
+**File yang dibuat:** `src/lib/validators/class.ts`, `src/app/actions/classes.ts`, `src/components/classes/{class-form,create-class-dialog,edit-class-dialog,delete-class-button,enroll-student-dialog,unenroll-button}.tsx`, `src/app/admin/kelas/[id]/page.tsx`, `src/app/guru/kelas/[id]/page.tsx`, `src/app/siswa/kelas/[id]/page.tsx`, `src/components/ui/{table,dialog,select,textarea}.tsx`.
+
+**File yang diubah:** `src/app/admin/kelas/page.tsx`, `src/app/guru/kelas/page.tsx`, `src/app/siswa/kelas/page.tsx`.
+
+**Hasil:** Admin dapat CRUD kelas dan menugaskan guru; guru dapat mengelola kelas miliknya; siswa hanya melihat kelas yang diikuti; data kelas dan keanggotaan konsisten serta terproteksi.
+
+---
+
+### CP-5 — Materi ⏳ Belum dimulai
 
