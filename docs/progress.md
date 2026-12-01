@@ -1,7 +1,7 @@
 # Progress Pengerjaan — LMS NUURUSSAADAH
 
 > Terakhir diperbarui: 2026-11-18
-> Status keseluruhan: **CP-5 SELESAI**, siap lanjut CP-6
+> Status keseluruhan: **CP-6 SELESAI**, siap lanjut CP-7
 
 ---
 
@@ -15,7 +15,7 @@
 | CP-3 | Layout dashboard | ✅ Selesai |
 | CP-4 | Kelas & enrollment | ✅ Selesai |
 | CP-5 | Materi | ✅ Selesai |
-| CP-6 | Tugas & submission | ⏳ Belum |
+| CP-6 | Tugas & submission | ✅ Selesai |
 | CP-7 | Nilai | ⏳ Belum |
 | CP-8 | Kuis/UTS | ⏳ Belum |
 | CP-9 | Pengujian & dokumentasi | ⏳ Belum |
@@ -162,13 +162,12 @@ npx prisma db seed
 
 ---
 
-## 8. Langkah Berikutnya (CP-6)
+## 8. Langkah Berikutnya (CP-7)
 
-1. Server Actions CRUD tugas (guru, hanya kelas miliknya; validasi deadline).
-2. Siswa: daftar tugas kelas yang diikuti + status pengumpulan.
-3. Form pengumpulan (file/teks) dengan cek deadline → status `TERKUMPUL` / `TERLAMBAT`.
-4. Guru: daftar submission per tugas.
-5. Gunakan ulang `src/lib/uploads.ts` (subdir `submissions`) untuk lampiran.
+1. Server Actions pemberian nilai per submission tugas (guru pemilik kelas).
+2. Skema `Grade` dipakai untuk nilai tugas (assignmentId) dan nanti kuis (quizAttemptId).
+3. Perhitungan nilai akhir sederhana per kelas.
+4. Siswa: rekap nilai; Admin: rekap nilai per kelas.
 
 ---
 
@@ -495,5 +494,47 @@ npx prisma db seed
 
 ---
 
-### CP-6 — Tugas & Submission ⏳ Belum dimulai
+### CP-6 — Tugas & Submission ✅
+
+**Tujuan:** Alur tugas dari pembuatan guru sampai pengumpulan siswa beserta statusnya.
+
+**Yang dikerjakan:**
+
+1. **Validasi**
+   - `src/lib/validators/assignment.ts` — `assignmentSchema` (classId, title 2–200, description ≤5000, `dueDate` wajib tanggal valid, `linkUrl` opsional) dan `submissionSchema` (assignmentId, content ≤5000, linkUrl opsional).
+
+2. **Server Actions** (`src/app/actions/assignments.ts`)
+   - `createAssignmentAction`, `updateAssignmentAction`, `deleteAssignmentAction` — khusus GURU dengan cek kepemilikan kelas. Update mengganti file lama (file baru disimpan dulu, baru file lama dihapus; rollback bila DB gagal). Delete menghapus lampiran tugas **dan seluruh lampiran submission**.
+   - `submitAssignmentAction` — khusus SISWA, wajib ter-enroll di kelas tugas tersebut.
+   - Keputusan desain: pengumpulan setelah deadline **tetap diterima** dengan status `TERLAMBAT` (enum `SubmissionStatus` dipakai sesuai maksudnya), bukan ditolak — pesan sukses menjelaskan keterlambatan.
+   - Pengumpulan ulang memakai `upsert`-manual lewat `@@unique([assignmentId, studentId])`: update bila sudah ada, dan lampiran lama dihapus bila diganti.
+   - Semua aksi memakai ulang `src/lib/uploads.ts` dengan subdir `assignments` / `submissions`.
+
+3. **Komponen**
+   - `assignment-form.tsx` (judul, deskripsi, `datetime-local` untuk deadline, lampiran, tautan), `assignment-dialog.tsx` (mode buat/ubah), `delete-assignment-button.tsx`.
+   - `submit-assignment-form.tsx`, `submit-assignment-dialog.tsx`.
+   - `status-badge.tsx` — badge status `BELUM`/`TERKUMPUL`/`TERLAMBAT` + helper `isOverdue()`.
+
+4. **Halaman**
+   - Guru `/guru/tugas` — tabel tugas lintas kelas (deadline, badge "Lewat", rasio pengumpulan `x/y`, aksi ubah/hapus).
+   - Guru `/guru/tugas/[id]` — detail tugas + tabel status **setiap siswa ter-enroll** (belum/terkumpul/terlambat, waktu, lampiran).
+   - Siswa `/siswa/tugas` — tugas dari kelas yang diikuti, lengkap dengan status pengumpulan sendiri.
+   - Siswa `/siswa/tugas/[id]` — detail + form kumpulkan/perbarui; akses divalidasi lewat `Enrollment` → 404 bila bukan anggota.
+   - Bagian "Tugas" juga ditambahkan di detail kelas guru dan siswa.
+
+5. **Verifikasi**
+   - `npm run lint` → **bersih**; `npm run build` → **berhasil** (24 route, termasuk `/guru/tugas/[id]` dan `/siswa/tugas/[id]`).
+   - Uji DB (skrip sementara lalu dihapus): tugas dengan deadline jauh → submission `TERKUMPUL`; tugas dengan deadline lewat → submission `TERLAMBAT`; **pengumpulan duplikat ditolak** constraint; cleanup menghapus tugas dan submission terkait (0 sisa).
+   - Uji HTTP: `/guru/tugas`, `/guru/kelas/[id]`, `/siswa/tugas`, `/siswa/kelas/[id]` → 200; tugas tidak ada → **404**; siswa membuka `/guru/tugas` dan `/admin/kelas` → **307** ke `/siswa`.
+   - Dev server dihentikan, port 3123 bebas.
+
+**File yang dibuat:** `src/lib/validators/assignment.ts`, `src/app/actions/assignments.ts`, `src/components/assignments/{assignment-form,assignment-dialog,delete-assignment-button,status-badge,submit-assignment-form,submit-assignment-dialog}.tsx`, `src/app/guru/tugas/[id]/page.tsx`, `src/app/siswa/tugas/[id]/page.tsx`.
+
+**File yang diubah:** `src/app/guru/tugas/page.tsx`, `src/app/siswa/tugas/page.tsx`, `src/app/guru/kelas/[id]/page.tsx`, `src/app/siswa/kelas/[id]/page.tsx`.
+
+**Hasil:** Guru membuat/mengubah/menghapus tugas dan melihat status pengumpulan tiap siswa; siswa hanya melihat tugas kelasnya, mengumpulkan (file/teks/tautan) tepat waktu atau terlambat, dan dapat memperbarui pengumpulannya.
+
+---
+
+### CP-7 — Nilai ⏳ Belum dimulai
 

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { ArrowLeft, FileText, Users } from "lucide-react";
+import { ArrowLeft, ClipboardList, FileText, Users } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/access";
 import { PageHeader } from "@/components/dashboard/page-header";
@@ -20,6 +20,8 @@ import { UnenrollButton } from "@/components/classes/unenroll-button";
 import { CreateMaterialDialog } from "@/components/materials/create-material-dialog";
 import { MaterialList } from "@/components/materials/material-list";
 import { DeleteMaterialButton } from "@/components/materials/delete-material-button";
+import { AssignmentDialog } from "@/components/assignments/assignment-dialog";
+import { isOverdue } from "@/components/assignments/status-badge";
 
 export const instant = false;
 
@@ -40,6 +42,10 @@ export default async function GuruKelasDetailPage({
         include: { student: { select: { name: true, email: true } } },
       },
       materials: { orderBy: { createdAt: "desc" } },
+      assignments: {
+        orderBy: { dueDate: "desc" },
+        include: { _count: { select: { submissions: true } } },
+      },
     },
   });
 
@@ -66,6 +72,60 @@ export default async function GuruKelasDetailPage({
           <EnrollStudentDialog classId={kelas.id} students={availableStudents} />
         }
       />
+
+      <div>
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-sm font-semibold">
+            Tugas ({kelas.assignments.length})
+          </h2>
+          <AssignmentDialog
+            classes={[{ id: kelas.id, name: kelas.name }]}
+            fixedClassId={kelas.id}
+          />
+        </div>
+        {kelas.assignments.length === 0 ? (
+          <div className="rounded-lg border p-8 text-center">
+            <ClipboardList className="mx-auto h-6 w-6 text-muted-foreground" />
+            <p className="mt-2 text-sm text-muted-foreground">
+              Belum ada tugas untuk kelas ini.
+            </p>
+          </div>
+        ) : (
+          <ul className="divide-y rounded-lg border">
+            {kelas.assignments.map((assignment) => (
+              <li
+                key={assignment.id}
+                className="flex items-center justify-between gap-3 p-4"
+              >
+                <div>
+                  <Link
+                    href={`/guru/tugas/${assignment.id}`}
+                    className="text-sm font-medium hover:underline"
+                  >
+                    {assignment.title}
+                  </Link>
+                  <p className="text-xs text-muted-foreground">
+                    Batas:{" "}
+                    {assignment.dueDate.toLocaleString("id-ID", {
+                      dateStyle: "medium",
+                      timeStyle: "short",
+                    })}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  {isOverdue(assignment.dueDate) ? (
+                    <Badge variant="destructive">Lewat</Badge>
+                  ) : null}
+                  <Badge variant="secondary">
+                    {assignment._count.submissions}/
+                    {kelas.enrollments.length}
+                  </Badge>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
 
       <div>
         <div className="mb-3 flex items-center justify-between">
