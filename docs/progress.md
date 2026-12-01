@@ -1,7 +1,7 @@
 # Progress Pengerjaan — LMS NUURUSSAADAH
 
 > Terakhir diperbarui: 2026-11-18
-> Status keseluruhan: **CP-4 SELESAI**, siap lanjut CP-5
+> Status keseluruhan: **CP-5 SELESAI**, siap lanjut CP-6
 
 ---
 
@@ -14,7 +14,7 @@
 | CP-2 | Auth & RBAC | ✅ Selesai |
 | CP-3 | Layout dashboard | ✅ Selesai |
 | CP-4 | Kelas & enrollment | ✅ Selesai |
-| CP-5 | Materi | ⏳ Belum |
+| CP-5 | Materi | ✅ Selesai |
 | CP-6 | Tugas & submission | ⏳ Belum |
 | CP-7 | Nilai | ⏳ Belum |
 | CP-8 | Kuis/UTS | ⏳ Belum |
@@ -162,13 +162,13 @@ npx prisma db seed
 
 ---
 
-## 8. Langkah Berikutnya (CP-5)
+## 8. Langkah Berikutnya (CP-6)
 
-1. Server Actions CRUD materi per kelas (guru hanya kelas miliknya).
-2. Penyimpanan file/link materi (upload lokal di `public/` atau URL eksternal).
-3. Halaman guru: daftar + form materi di detail kelas.
-4. Halaman siswa: daftar materi di detail kelas dan akses unduh/buka.
-5. Batasi akses materi: siswa hanya untuk kelas yang diikuti.
+1. Server Actions CRUD tugas (guru, hanya kelas miliknya; validasi deadline).
+2. Siswa: daftar tugas kelas yang diikuti + status pengumpulan.
+3. Form pengumpulan (file/teks) dengan cek deadline → status `TERKUMPUL` / `TERLAMBAT`.
+4. Guru: daftar submission per tugas.
+5. Gunakan ulang `src/lib/uploads.ts` (subdir `submissions`) untuk lampiran.
 
 ---
 
@@ -445,5 +445,55 @@ npx prisma db seed
 
 ---
 
-### CP-5 — Materi ⏳ Belum dimulai
+### CP-5 — Materi ✅
+
+**Tujuan:** Guru dapat mengunggah materi; siswa dapat mengakses materi kelas yang diikuti.
+
+**Yang dikerjakan:**
+
+1. **Konfigurasi upload**
+   - `next.config.ts`: `experimental.serverActions.bodySizeLimit = "10mb"` (default Next hanya 1MB sehingga upload file gagal).
+   - `.gitignore`: `public/uploads/` diabaikan (file runtime, bukan source).
+
+2. **Pustaka upload terpisah**
+   - `src/lib/uploads.ts` — `saveUploadedFile(file, subdir)`, `removeUploadedFile(url, subdir)`, `MAX_UPLOAD_BYTES` (10MB), dan whitelist MIME (`ALLOWED_UPLOAD_TYPES`) berisi PDF, gambar, dokumen Office, txt, zip.
+   - Ekstensi file ditentukan dari MIME (bukan dari nama file kiriman user), nama file di-`randomUUID()` → mencegah path traversal dan tabrakan nama.
+   - `UploadError` dipakai agar pesan validasi bisa diteruskan ke UI.
+
+3. **Validasi & Server Actions**
+   - `src/lib/validators/material.ts` — `materialSchema` (classId, title 2–200, description ≤5000, linkUrl URL opsional) dan tipe `MaterialActionResult`.
+   - `src/app/actions/materials.ts`:
+     - `createMaterialAction` — hanya GURU, cek kepemilikan kelas, simpan file **atau** tautan (`linkUrl` dipakai hanya bila tidak ada file), dan hapus file bila penyimpanan DB gagal (rollback).
+     - `deleteMaterialAction` — hanya GURU pemilik kelas; menghapus row **dan** file fisiknya.
+     - `revalidatePath` untuk `/guru/materi`, `/guru/kelas/[id]`, `/siswa/kelas/[id]`.
+
+4. **Komponen**
+   - `material-form.tsx` — form dengan `useActionState`, file input, dan kolom tautan alternatif; `action` dapat di-override lewat prop.
+   - `create-material-dialog.tsx`, `delete-material-button.tsx`, `material-list.tsx` (ikon file vs tautan, tombol Buka/unduh).
+
+5. **Halaman**
+   - Guru `/guru/materi` — daftar materi lintas kelas + filter keahlian (hanya kelas miliknya).
+   - Guru `/guru/kelas/[id]` — bagian Materi dengan tombol tambah (kelas sudah terpilih) dan hapus.
+   - Siswa `/siswa/kelas/[id]` — daftar materi (hanya kelas yang diikuti, divalidasi lewat `Enrollment`).
+
+6. **Perbaikan lint (React 19 / react-hooks)**
+   - Lint menolak `setState` di dalam `useEffect` pada dialog. Pola diperbaiki: penutupan dialog dilakukan di dalam wrapper action (`if (result.ok) setOpen(false)`), bukan effect.
+   - Diterapkan pada `class-form`, `create-class-dialog`, `edit-class-dialog`, `enroll-student-dialog`, `material-form`, `create-material-dialog`. Prop `onSuccess` dihapus.
+
+7. **Verifikasi**
+   - `npm run lint` → **bersih**.
+   - `npm run build` → **berhasil** (22 route).
+   - Uji langsung pustaka upload: file tersimpan ke `public/uploads/materials/` dengan nama UUID; record `Material` terbuat; materi terhitung untuk siswa ter-enroll; **file bertipe berbahaya (`.exe`) ditolak**; cleanup menghapus row dan file.
+   - Uji HTTP: `/guru/materi`, `/guru/kelas/[id]` (guru) dan `/siswa/kelas/[id]` (siswa) → 200; file statis hasil upload dapat diakses (200); guru membuka `/siswa/...` dan `/admin/kelas` → **307** ke `/guru`.
+   - Dev server dihentikan, port 3123 bebas, file uji dibersihkan.
+
+**File yang dibuat:** `src/lib/uploads.ts`, `src/lib/validators/material.ts`, `src/app/actions/materials.ts`, `src/components/materials/{material-form,create-material-dialog,delete-material-button,material-list}.tsx`.
+
+**File yang diubah:** `next.config.ts`, `.gitignore`, `src/app/guru/materi/page.tsx`, `src/app/guru/kelas/[id]/page.tsx`, `src/app/siswa/kelas/[id]/page.tsx`, `src/components/classes/*` (perbaikan lint).
+
+**Hasil:** Guru dapat mengunggah file atau tautan materi per kelas (dibatasi tipe & ukuran); siswa hanya melihat materi kelas yang diikuti; penghapusan materi ikut membersihkan file fisik.
+
+---
+
+### CP-6 — Tugas & Submission ⏳ Belum dimulai
 

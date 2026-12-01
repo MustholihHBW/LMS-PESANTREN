@@ -23,7 +23,11 @@ export function CreateClassDialog({ teachers }: { teachers: Teacher[] }) {
   const action = async (
     prev: ActionResult | undefined,
     formData: FormData,
-  ) => createClassAction(prev, formData);
+  ) => {
+    const result = await createClassAction(prev, formData);
+    if (result.ok) setOpen(false);
+    return result;
+  };
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -42,7 +46,6 @@ export function CreateClassDialog({ teachers }: { teachers: Teacher[] }) {
           action={action}
           teachers={teachers}
           submitLabel="Buat Kelas"
-          onSuccess={() => setOpen(false)}
         />
       </DialogContent>
     </Dialog>

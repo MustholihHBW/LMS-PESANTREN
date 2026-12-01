@@ -33,7 +33,11 @@ export function EditClassDialog({ teachers, classData }: EditClassDialogProps) {
   const action = async (
     prev: ActionResult | undefined,
     formData: FormData,
-  ) => updateClassAction(prev, formData);
+  ) => {
+    const result = await updateClassAction(prev, formData);
+    if (result.ok) setOpen(false);
+    return result;
+  };
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -53,7 +57,6 @@ export function EditClassDialog({ teachers, classData }: EditClassDialogProps) {
           teachers={teachers}
           defaults={classData}
           submitLabel="Simpan Perubahan"
-          onSuccess={() => setOpen(false)}
         />
       </DialogContent>
     </Dialog>

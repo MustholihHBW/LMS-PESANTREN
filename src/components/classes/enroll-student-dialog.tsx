@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect } from "react";
+import { useActionState, useState } from "react";
 import { UserPlus } from "lucide-react";
 import {
   Dialog,
@@ -22,7 +22,6 @@ import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { enrollStudentAction } from "@/app/actions/classes";
 import type { ActionResult } from "@/lib/validators/class";
-import { useState } from "react";
 
 type Student = { id: string; name: string; email: string };
 
@@ -36,14 +35,17 @@ export function EnrollStudentDialog({
   students: Student[];
 }) {
   const [open, setOpen] = useState(false);
-  const [state, formAction, pending] = useActionState(
-    enrollStudentAction,
-    initialState,
-  );
 
-  useEffect(() => {
-    if (state.ok) setOpen(false);
-  }, [state]);
+  const action = async (
+    prev: ActionResult | undefined,
+    formData: FormData,
+  ) => {
+    const result = await enrollStudentAction(prev, formData);
+    if (result.ok) setOpen(false);
+    return result;
+  };
+
+  const [state, formAction, pending] = useActionState(action, initialState);
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { ArrowLeft, Users } from "lucide-react";
+import { ArrowLeft, FileText, Users } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/access";
 import { PageHeader } from "@/components/dashboard/page-header";
@@ -17,6 +17,9 @@ import {
 } from "@/components/ui/table";
 import { EnrollStudentDialog } from "@/components/classes/enroll-student-dialog";
 import { UnenrollButton } from "@/components/classes/unenroll-button";
+import { CreateMaterialDialog } from "@/components/materials/create-material-dialog";
+import { MaterialList } from "@/components/materials/material-list";
+import { DeleteMaterialButton } from "@/components/materials/delete-material-button";
 
 export const instant = false;
 
@@ -36,6 +39,7 @@ export default async function GuruKelasDetailPage({
         orderBy: { enrolledAt: "asc" },
         include: { student: { select: { name: true, email: true } } },
       },
+      materials: { orderBy: { createdAt: "desc" } },
     },
   });
 
@@ -62,6 +66,34 @@ export default async function GuruKelasDetailPage({
           <EnrollStudentDialog classId={kelas.id} students={availableStudents} />
         }
       />
+
+      <div>
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-sm font-semibold">
+            Materi ({kelas.materials.length})
+          </h2>
+          <CreateMaterialDialog
+            classes={[{ id: kelas.id, name: kelas.name }]}
+            fixedClassId={kelas.id}
+            label="Tambah"
+          />
+        </div>
+        {kelas.materials.length === 0 ? (
+          <div className="rounded-lg border p-8 text-center">
+            <FileText className="mx-auto h-6 w-6 text-muted-foreground" />
+            <p className="mt-2 text-sm text-muted-foreground">
+              Belum ada materi untuk kelas ini.
+            </p>
+          </div>
+        ) : (
+          <MaterialList
+            materials={kelas.materials}
+            renderActions={(material) => (
+              <DeleteMaterialButton id={material.id} title={material.title} />
+            )}
+          />
+        )}
+      </div>
 
       <div>
         <h2 className="mb-3 text-sm font-semibold">

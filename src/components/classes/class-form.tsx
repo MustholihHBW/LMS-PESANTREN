@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect } from "react";
+import { useActionState } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -30,7 +30,6 @@ type ClassFormProps = {
     teacherId: string;
   };
   submitLabel: string;
-  onSuccess?: () => void;
 };
 
 const initialState: ActionResult = { ok: false };
@@ -40,13 +39,8 @@ export function ClassForm({
   teachers,
   defaults,
   submitLabel,
-  onSuccess,
 }: ClassFormProps) {
   const [state, formAction, pending] = useActionState(action, initialState);
-
-  useEffect(() => {
-    if (state.ok) onSuccess?.();
-  }, [state, onSuccess]);
 
   return (
     <form action={formAction} className="space-y-4">

@@ -45,3 +45,6 @@ next-env.d.ts
 
 # command code personal settings/taste
 /.commandcode/
+
+# user uploads (runtime files)
+/public/uploads/
