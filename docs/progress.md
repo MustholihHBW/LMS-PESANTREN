@@ -1,7 +1,7 @@
 # Progress Pengerjaan — LMS NUURUSSAADAH
 
-> Terakhir diperbarui: 2026-11-18
-> Status keseluruhan: **CP-9 SELESAI**, siap lanjut CP-10
+> Terakhir diperbarui: 2026-12-02
+> Status keseluruhan: **CP-10 SELESAI — seluruh checkpoint (CP-0 s.d. CP-10) tuntas**
 
 ---
 
@@ -19,7 +19,7 @@
 | CP-7 | Nilai | ✅ Selesai |
 | CP-8 | Kuis/UTS | ✅ Selesai |
 | CP-9 | Pengujian & dokumentasi | ✅ Selesai |
-| CP-10 | Deployment | ⏳ Belum |
+| CP-10 | Deployment | ✅ Selesai |
 
 ---
 
@@ -680,5 +680,73 @@ npx prisma db seed
 
 ---
 
-### CP-10 — Deployment ⏳ Belum dimulai
+### CP-10 — Deployment ✅
+
+**Tujuan:** Menyiapkan artefak dan prosedur agar aplikasi dapat dijalankan di server produksi.
+
+> Catatan: deploy ke infrastruktur nyata butuh kredensial server, sehingga CP ini menghasilkan artefak + panduan yang siap pakai, lalu diverifikasi dengan menjalankan build & server produksi secara lokal.
+
+**Yang dikerjakan:**
+
+1. **Docker**
+   - `Dockerfile` multi-stage (`deps` → `builder` → `runner`) berbasis `node:24-alpine` + `openssl` (Prisma butuh OpenSSL).
+   - Tahap runner: user non-root `nextjs`, hanya membawa `node_modules`, `.next`, `public`, `prisma`, config, dan `package.json`.
+   - `CMD` menjalankan `npx prisma migrate deploy` **sebelum** `npm start` → migrasi otomatis saat container naik.
+   - Folder `public/uploads/{materials,assignments,submissions}` dibuat & di-`chown` ke user aplikasi.
+   - `.dockerignore` mengecualikan `node_modules`, `.next`, `.env`, `docs`, `tests`, dll.
+
+2. **Docker Compose**
+   - `db` (MariaDB 11) dengan `healthcheck`, volume `db_data`, dan user/database otomatis via env.
+   - `app` bergantung pada `db` berstatus *healthy*; `DATABASE_URL` memakai host `db`.
+   - Volume `uploads` di-mount ke `/app/public/uploads` → file upload tetap ada walau container di-recreate.
+   - Port DB diekspos ke host di **3307** agar tidak bentrok dengan MariaDB lokal di 3306.
+   - `AUTH_SECRET` diwajibkan (compose gagal bila kosong).
+
+3. **Dokumentasi deployment** (`docs/deployment.md`)
+   - Langkah persiapan bersama: `.env` produksi, `openssl rand -base64 32`, pembuatan database + user MySQL (bukan root), `prisma migrate deploy`.
+   - Jalur A: Docker Compose (perintah, cek log, seed staging, update versi).
+   - Jalur B: VPS manual + PM2 + contoh konfigurasi Nginx.
+   - Tabel hal wajib: volume upload, `AUTH_SECRET` baru, ganti/hapus akun demo, `client_max_body_size`, backup, dan **`X-Forwarded-Host`/`X-Forwarded-Proto`** (tanpa ini Auth.js menolak login).
+   - Prosedur smoke test pasca-deploy dan rollback (termasuk peringatan backup DB sebelum migrasi).
+   - README ditambah bagian Deployment yang merujuk dokumen ini.
+
+4. **Verifikasi**
+   - Build dengan `NODE_ENV=production` → **berhasil** (27 route).
+   - `npx next start --port 3124` (server produksi nyata):
+     - `/login` → **200**
+     - `/api/auth/csrf` → **200**
+     - login `admin@lms.test` → sukses, `/admin` → **200**
+     - `/admin` tanpa sesi → **307** (redirect ke login)
+   - `npm test` → **44/44 lulus**; `npm run lint` → **bersih**; `npm run build` → **berhasil**.
+   - Server produksi dihentikan, port 3124 bebas.
+
+**File yang dibuat:** `Dockerfile`, `.dockerignore`, `docker-compose.yml`, `docs/deployment.md`.
+
+**File yang diubah:** `README.md`, `docs/progress.md`.
+
+**Hasil:** Aplikasi memiliki jalur deploy reproducible (Docker Compose atau VPS+PM2), migrasi otomatis, upload persisten, dan panduan operasional lengkap termasuk keamanan serta rollback.
+
+---
+
+## 10. Status Akhir Proyek
+
+Seluruh checkpoint **CP-0 s.d. CP-10 selesai**.
+
+| Aspek | Status |
+|---|---|
+| Fitur inti (kelas, materi, tugas, nilai, kuis) | ✅ Berjalan |
+| Autentikasi & RBAC (3 role) | ✅ Terverifikasi |
+| Prisma ORM + MariaDB (12 model, 3 migrasi) | ✅ Selesai |
+| Unit test | ✅ 44 tes |
+| Lint & build | ✅ Bersih |
+| Dokumentasi (README, deployment, UML, progres) | ✅ Lengkap |
+| Artefak deployment | ✅ Siap (Docker + panduan) |
+
+**Langkah opsional lanjutan (di luar cakupan rencana awal):**
+
+- Halaman admin untuk CRUD pengguna (menu sudah ada, masih placeholder).
+- Reset password / ganti password mandiri.
+- Migrasi penyimpanan upload ke object storage (S3/R2) untuk multi-instance.
+- Pagination & pencarian pada tabel yang datanya bisa besar.
+- Integrasi CI (jalankan `npm test`, `lint`, `build` di setiap PR).
 

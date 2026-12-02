@@ -1,0 +1,37 @@
+services:
+  db:
+    image: mariadb:11
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-ganti-password-root}
+      MARIADB_DATABASE: lms_nuurussaadah
+      MARIADB_USER: lms
+      MARIADB_PASSWORD: ${DB_PASSWORD:-ganti-password-lms}
+    volumes:
+      - db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    ports:
+      - "3307:3306"
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: mysql://lms:${DB_PASSWORD:-ganti-password-lms}@db:3306/lms_nuurussaadah
+      AUTH_SECRET: ${AUTH_SECRET:?AUTH_SECRET wajib diisi}
+      NODE_ENV: production
+    volumes:
+      - uploads:/app/public/uploads
+    ports:
+      - "3000:3000"
+
+volumes:
+  db_data:
+  uploads:

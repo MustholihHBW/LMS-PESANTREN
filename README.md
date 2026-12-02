@@ -163,6 +163,27 @@ Aturan penting:
 - **Server Actions** memiliki batas body default 1 MB → dinaikkan ke 10 MB lewat `experimental.serverActions.bodySizeLimit`.
 - `npm run dev` dipaksa `NODE_ENV=development` (via `cross-env`) karena environment global bisa men-set production.
 
+## Deployment
+
+Panduan lengkap (Docker Compose & VPS + PM2 + Nginx) ada di **[docs/deployment.md](docs/deployment.md)**.
+
+Ringkas — Docker Compose:
+
+```bash
+export AUTH_SECRET="$(openssl rand -base64 32)"
+docker compose up -d --build
+```
+
+Container aplikasi otomatis menjalankan `prisma migrate deploy` sebelum start, dan folder upload di-mount ke volume persisten.
+
+Poin penting produksi:
+
+- Ganti `AUTH_SECRET` dan password database; jangan pakai nilai development.
+- Jalankan `npx prisma migrate deploy` (bukan `migrate dev`).
+- Pastikan folder `public/uploads/` persisten (volume atau disk).
+- Reverse proxy harus meneruskan `X-Forwarded-Host` dan `X-Forwarded-Proto` agar Auth.js tidak menolak login.
+- Samakan batas upload Nginx (`client_max_body_size`) dengan `bodySizeLimit` 10 MB.
+
 ## Lisensi
 
 Proyek internal Pesantren Nuurussaadah.
