@@ -126,9 +126,10 @@ model Grade {
 
   student     User         @relation(fields: [studentId], references: [id], onDelete: Cascade)
   class       Class        @relation(fields: [classId], references: [id], onDelete: Cascade)
-  assignment  Assignment?  @relation(fields: [assignmentId], references: [id], onDelete: SetNull)
-  quizAttempt QuizAttempt? @relation(fields: [quizAttemptId], references: [id], onDelete: SetNull)
+  assignment  Assignment?  @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  quizAttempt QuizAttempt? @relation(fields: [quizAttemptId], references: [id], onDelete: Cascade)
 
+  @@unique([studentId, assignmentId])
   @@index([studentId])
   @@index([classId])
   @@index([assignmentId])

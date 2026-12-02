@@ -17,6 +17,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { GradeDialog } from "@/components/grades/grade-dialog";
+import { DeleteGradeButton } from "@/components/grades/delete-grade-button";
 
 export const instant = false;
 
@@ -42,6 +44,7 @@ export default async function GuruTugasDetailPage({
       submissions: {
         include: { student: { select: { name: true, email: true } } },
       },
+      grades: true,
     },
   });
 
@@ -49,6 +52,9 @@ export default async function GuruTugasDetailPage({
 
   const submissionByStudent = new Map(
     assignment.submissions.map((item) => [item.studentId, item]),
+  );
+  const gradeByStudent = new Map(
+    assignment.grades.map((item) => [item.studentId, item]),
   );
   const overdue = isOverdue(assignment.dueDate);
 
@@ -117,6 +123,8 @@ export default async function GuruTugasDetailPage({
                   <TableHead>Status</TableHead>
                   <TableHead>Dikumpulkan</TableHead>
                   <TableHead>Lampiran</TableHead>
+                  <TableHead>Nilai</TableHead>
+                  <TableHead className="text-right">Aksi</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -124,6 +132,7 @@ export default async function GuruTugasDetailPage({
                   const submission = submissionByStudent.get(
                     enrollment.student.id,
                   );
+                  const grade = gradeByStudent.get(enrollment.student.id);
                   return (
                     <TableRow key={enrollment.id}>
                       <TableCell>
@@ -159,6 +168,52 @@ export default async function GuruTugasDetailPage({
                           </span>
                         ) : (
                           <span className="text-xs text-muted-foreground">—</span>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        {grade ? (
+                          <div>
+                            <p className="text-sm font-medium">
+                              {grade.score}
+                            </p>
+                            {grade.feedback ? (
+                              <p className="text-xs text-muted-foreground">
+                                {grade.feedback}
+                              </p>
+                            ) : null}
+                          </div>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">
+                            Belum dinilai
+                          </span>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {submission ? (
+                          <div className="flex items-center justify-end gap-1">
+                            <GradeDialog
+                              submissionId={submission.id}
+                              studentName={enrollment.student.name}
+                              defaults={
+                                grade
+                                  ? {
+                                      score: grade.score,
+                                      feedback: grade.feedback,
+                                    }
+                                  : undefined
+                              }
+                            />
+                            {grade ? (
+                              <DeleteGradeButton
+                                gradeId={grade.id}
+                                studentName={enrollment.student.name}
+                              />
+                            ) : null}
+                          </div>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">
+                            —
+                          </span>
                         )}
                       </TableCell>
                     </TableRow>

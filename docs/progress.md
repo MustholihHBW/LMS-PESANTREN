@@ -1,7 +1,7 @@
 # Progress Pengerjaan — LMS NUURUSSAADAH
 
 > Terakhir diperbarui: 2026-11-18
-> Status keseluruhan: **CP-6 SELESAI**, siap lanjut CP-7
+> Status keseluruhan: **CP-7 SELESAI**, siap lanjut CP-8
 
 ---
 
@@ -16,7 +16,7 @@
 | CP-4 | Kelas & enrollment | ✅ Selesai |
 | CP-5 | Materi | ✅ Selesai |
 | CP-6 | Tugas & submission | ✅ Selesai |
-| CP-7 | Nilai | ⏳ Belum |
+| CP-7 | Nilai | ✅ Selesai |
 | CP-8 | Kuis/UTS | ⏳ Belum |
 | CP-9 | Pengujian & dokumentasi | ⏳ Belum |
 | CP-10 | Deployment | ⏳ Belum |
@@ -162,12 +162,13 @@ npx prisma db seed
 
 ---
 
-## 8. Langkah Berikutnya (CP-7)
+## 8. Langkah Berikutnya (CP-8)
 
-1. Server Actions pemberian nilai per submission tugas (guru pemilik kelas).
-2. Skema `Grade` dipakai untuk nilai tugas (assignmentId) dan nanti kuis (quizAttemptId).
-3. Perhitungan nilai akhir sederhana per kelas.
-4. Siswa: rekap nilai; Admin: rekap nilai per kelas.
+1. Guru: CRUD kuis (judul, durasi, rentang buka/tutup) + soal pilihan ganda dengan kunci.
+2. Siswa: mengerjakan kuis dengan **timer** dan mencegah submit ganda.
+3. Auto-scoring saat submit → simpan `QuizAttempt` + `Answer`, lalu buat `Grade` otomatis.
+4. Hasil & rekap skor untuk guru dan siswa.
+5. Validasi: kuis hanya bisa dikerjakan dalam rentang waktu dan oleh siswa ter-enroll.
 
 ---
 
@@ -536,5 +537,49 @@ npx prisma db seed
 
 ---
 
-### CP-7 — Nilai ⏳ Belum dimulai
+### CP-7 — Nilai ✅
+
+**Tujuan:** Guru menilai tugas; siswa dan admin melihat rekap nilai.
+
+**Yang dikerjakan:**
+
+1. **Perubahan schema + migrasi**
+   - `Grade` diberi `@@unique([studentId, assignmentId])` agar penilaian memakai `upsert` (satu nilai per siswa per tugas).
+   - Migrasi `20261201190000_add_grade_unique` — `CREATE UNIQUE INDEX Grade_studentId_assignmentId_key`.
+   - **Bug ditemukan saat verifikasi**: relasi `Grade.assignment` dan `Grade.quizAttempt` memakai `onDelete: SetNull`, sehingga menghapus tugas/tugas-kuis **menyisakan nilai yatim** (komponen "—") yang ikut mengacaukan rata-rata. Diubah menjadi `onDelete: Cascade`.
+   - Migrasi `20261202050000_grade_cascade` — memperbaiki FK + `DELETE` nilai yatim lama.
+   - Catatan: di database nyata nama tabelnya `grade` (lowercase) walau model `Grade`, sehingga SQL migrasi ditulis manual (diff Prisma menghasilkan casing yang tidak konsisten).
+
+2. **Validasi**
+   - `src/lib/validators/grade.ts` — `gradeSchema`: `submissionId`, `score` (`z.coerce.number()` 0–100 dengan pesan Indonesia), `feedback` ≤2000.
+
+3. **Server Actions** (`src/app/actions/grades.ts`)
+   - `gradeSubmissionAction` — khusus GURU; memastikan submission ada dan guru adalah pengampu kelas; lalu `prisma.grade.upsert` pada kunci `studentId_assignmentId` (nilai `classId` diambil dari tugas, bukan dari input klien).
+   - `deleteGradeAction` — khusus GURU pemilik kelas.
+   - `revalidatePath` untuk detail tugas guru, daftar tugas, nilai siswa, dan rekap admin.
+
+4. **Komponen**
+   - `grade-form.tsx` (input nilai 0–100 + catatan), `grade-dialog.tsx` (Beri/Ubah Nilai), `delete-grade-button.tsx`.
+
+5. **Halaman**
+   - Guru `/guru/tugas/[id]` — tabel status siswa kini bertambah kolom **Nilai** (skor + catatan) dan kolom aksi berisi tombol Beri/Ubah Nilai + hapus nilai. Aksi hanya muncul bila siswa sudah mengumpulkan.
+   - Siswa `/siswa/nilai` — kartu rata-rata / total penilaian / nilai tertinggi + tabel riwayat (komponen, kelas, nilai, catatan, tanggal) yang membedakan Tugas vs Kuis.
+   - Admin `/admin/nilai` — rekap per kelas (guru, jumlah siswa, jumlah nilai, rata-rata) beserta tabel nilai seluruh siswa.
+
+6. **Verifikasi**
+   - Uji DB: `upsert` pertama membuat nilai 85; `upsert` kedua memperbarui ke 92 **dengan id yang sama** (tidak menduplikasi); insert duplikat langsung **ditolak** unique constraint.
+   - Uji cascade (setelah perbaikan): hapus tugas → nilai 1 → 0, submission 1 → 0, **nilai yatim 0**.
+   - Uji HTTP: `/admin/nilai` 200, `/siswa/nilai` 200, `/guru/tugas/assignment-latihan-1` 200, tugas tidak ada → **404**, siswa membuka `/admin/nilai` → **307** ke `/siswa`.
+   - `npm run lint` **bersih**, `npm run build` **berhasil** (24 route).
+   - Dev server dihentikan, port 3123 bebas.
+
+**File yang dibuat:** `src/lib/validators/grade.ts`, `src/app/actions/grades.ts`, `src/components/grades/{grade-form,grade-dialog,delete-grade-button}.tsx`, `prisma/migrations/20261201190000_add_grade_unique/migration.sql`, `prisma/migrations/20261202050000_grade_cascade/migration.sql`.
+
+**File yang diubah:** `prisma/schema.prisma`, `src/app/guru/tugas/[id]/page.tsx`, `src/app/siswa/nilai/page.tsx`, `src/app/admin/nilai/page.tsx`.
+
+**Hasil:** Guru dapat memberi/mengubah/menghapus nilai per pengumpulan; nilai unik per siswa per tugas; siswa melihat rekapnya sendiri; admin melihat rekap seluruh kelas; data nilai ikut terhapus saat komponennya dihapus.
+
+---
+
+### CP-8 — Kuis / UTS Online ⏳ Belum dimulai
 
