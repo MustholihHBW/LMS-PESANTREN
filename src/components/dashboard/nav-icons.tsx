@@ -7,6 +7,7 @@ import {
   FileText,
   GraduationCap,
   LayoutDashboard,
+  Timer,
   User,
   Users,
 } from "lucide-react";
@@ -20,4 +21,5 @@ export const NAV_ICONS: Record<NavIconName, LucideIcon> = {
   graduation: GraduationCap,
   file: FileText,
   user: User,
+  timer: Timer,
 };

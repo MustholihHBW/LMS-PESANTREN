@@ -7,7 +7,8 @@ export type NavIconName =
   | "clipboard"
   | "graduation"
   | "file"
-  | "user";
+  | "user"
+  | "timer";
 
 export type NavItem = {
   title: string;
@@ -33,6 +34,7 @@ export const NAV_ITEMS: Record<Role, NavItem[]> = {
     { title: "Dashboard", href: "/siswa", icon: "dashboard" },
     { title: "Kelas Saya", href: "/siswa/kelas", icon: "book" },
     { title: "Tugas", href: "/siswa/tugas", icon: "clipboard" },
+    { title: "Kuis", href: "/siswa/kuis", icon: "timer" },
     { title: "Nilai", href: "/siswa/nilai", icon: "graduation" },
   ],
 };

@@ -1,7 +1,7 @@
 # Progress Pengerjaan — LMS NUURUSSAADAH
 
 > Terakhir diperbarui: 2026-11-18
-> Status keseluruhan: **CP-7 SELESAI**, siap lanjut CP-8
+> Status keseluruhan: **CP-8 SELESAI**, siap lanjut CP-9
 
 ---
 
@@ -17,7 +17,7 @@
 | CP-5 | Materi | ✅ Selesai |
 | CP-6 | Tugas & submission | ✅ Selesai |
 | CP-7 | Nilai | ✅ Selesai |
-| CP-8 | Kuis/UTS | ⏳ Belum |
+| CP-8 | Kuis/UTS | ✅ Selesai |
 | CP-9 | Pengujian & dokumentasi | ⏳ Belum |
 | CP-10 | Deployment | ⏳ Belum |
 
@@ -162,13 +162,13 @@ npx prisma db seed
 
 ---
 
-## 8. Langkah Berikutnya (CP-8)
+## 8. Langkah Berikutnya (CP-9)
 
-1. Guru: CRUD kuis (judul, durasi, rentang buka/tutup) + soal pilihan ganda dengan kunci.
-2. Siswa: mengerjakan kuis dengan **timer** dan mencegah submit ganda.
-3. Auto-scoring saat submit → simpan `QuizAttempt` + `Answer`, lalu buat `Grade` otomatis.
-4. Hasil & rekap skor untuk guru dan siswa.
-5. Validasi: kuis hanya bisa dikerjakan dalam rentang waktu dan oleh siswa ter-enroll.
+1. Tambahkan pengujian otomatis (unit untuk `quiz-rules`/validators, integrasi untuk actions).
+2. Audit akses server: pastikan semua action memakai `requireRole` + cek kepemilikan.
+3. Rapikan UI responsif & state kosong, cek aksesibilitas dasar (label, fokus).
+4. Lengkapi README: prasyarat, setup MariaDB, migrasi, seed, akun demo.
+5. Pastikan `npm run lint` dan `npm run build` bersih, dokumentasikan hasil.
 
 ---
 
@@ -581,5 +581,58 @@ npx prisma db seed
 
 ---
 
-### CP-8 — Kuis / UTS Online ⏳ Belum dimulai
+### CP-8 — Kuis / UTS Online ✅
+
+**Tujuan:** Kuis pilihan ganda dengan timer, auto-scoring, dan rekap hasil.
+
+**Yang dikerjakan:**
+
+1. **Aturan kuis** (`src/lib/quiz-rules.ts`)
+   - `getQuizAccessState()` → `TERBUKA` / `BELUM_DIBUKA` / `DITUTUP` berdasarkan `startAt` & `endAt`.
+   - `quizDeadline()` → batas efektif = `min(startedAt + durasi, endAt)`, sehingga waktu tutup kuis tetap dihormati.
+   - `QUIZ_STATE_LABEL` untuk label UI.
+
+2. **Validasi** (`src/lib/validators/quiz.ts`)
+   - `quizSchema` — judul, deskripsi, durasi 1–600 menit, `startAt`/`endAt` opsional.
+   - `questionSchema` — soal ≥3 karakter, poin 1–100, **2–6 pilihan**, dan `refine` yang memaksa **tepat satu jawaban benar**.
+   - `quizDetailSchema` — minimal 1 soal.
+   - `submittedAnswersSchema` — `record(questionId, optionId)`.
+
+3. **Server Actions** (`src/app/actions/quizzes.ts`)
+   - Guru: `createQuizAction`, `updateQuizAction` (validasi `endAt > startAt`), `deleteQuizAction`, `saveQuizQuestionsAction` (ganti seluruh soal dalam `$transaction`).
+   - Siswa: `startQuizAttemptAction` (hanya jika ter-enroll, ada soal, waktu terbuka, belum submit) dan `submitQuizAttemptAction`.
+   - **Auto-scoring**: skor = `earned/total * 100` (dibulatkan 2 desimal), disimpan ke `Answer[]`, `QuizAttempt.score` + `submittedAt`, lalu `Grade` dibuat otomatis (`quizAttemptId`) sehingga langsung tampil di menu Nilai.
+   - **Anti-submit-ganda**: dijaga oleh `@@unique([quizId, studentId])` pada `QuizAttempt` plus pengecekan `submittedAt`.
+   - **Toleransi waktu**: server menerima submit hingga **60 detik** setelah batas, agar auto-submit klien saat timer habis tidak ditolak.
+
+4. **Komponen**
+   - `quiz-form.tsx` (durasi + rentang waktu), `quiz-dialog.tsx` (buat/ubah), `delete-quiz-button.tsx`.
+   - `question-editor.tsx` — editor soal client-side: tambah/hapus soal, tambah/hapus pilihan, radio untuk menandai jawaban benar, total poin, diserialisasi ke `FormData` sebagai JSON.
+   - `quiz-runner.tsx` — timer hitung-mundur (interval 1 detik), indikator "Terjawab x/y", auto-submit saat waktu habis, input dinonaktifkan setelah habis.
+
+5. **Halaman**
+   - Guru `/guru/kuis` — daftar kuis (durasi, jumlah soal, status, aksi ubah/hapus).
+   - Guru `/guru/kuis/[id]` — info kuis, **editor soal**, dan tabel hasil siswa (belum mulai / sedang mengerjakan / selesai + nilai + waktu).
+   - Siswa `/siswa/kuis` — daftar kuis kelasnya beserta status dan nilai.
+   - Siswa `/siswa/kuis/[id]` — halaman mulai → mengerjakan dengan timer → setelah submit menampilkan nilai dan **rincian benar/salah per soal**.
+   - Menu "Kuis" ditambahkan ke navigasi siswa (ikon `timer`).
+
+6. **Verifikasi**
+   - Uji logika: status `TERBUKA` tanpa jadwal, `BELUM_DIBUKA` untuk `startAt` masa depan, `DITUTUP` untuk `endAt` lampau; deadline = start + 30 menit.
+   - Uji auto-scoring: 1 soal benar (10 poin) dari total 40 → skor **25** (sesuai harapan), `Grade` otomatis tersimpan 25.
+   - Percobaan kedua untuk kuis yang sama **ditolak** unique constraint.
+   - Cascade: hapus kuis → grade 1→0 dan answer 0 sisa.
+   - Uji HTTP: `/guru/kuis`, `/guru/kuis/quiz-aljabar-1`, `/siswa/kuis`, `/siswa/kuis/quiz-aljabar-1` → 200; siswa membuka `/guru/kuis` & `/admin/kelas` → **307** ke `/siswa`.
+   - `npm run lint` **bersih**, `npm run build` **berhasil** (27 route).
+   - Dev server dihentikan, port 3123 bebas.
+
+**File yang dibuat:** `src/lib/quiz-rules.ts`, `src/lib/validators/quiz.ts`, `src/app/actions/quizzes.ts`, `src/components/quizzes/{quiz-form,quiz-dialog,delete-quiz-button,question-editor,quiz-runner}.tsx`, `src/app/guru/kuis/[id]/page.tsx`, `src/app/siswa/kuis/page.tsx`, `src/app/siswa/kuis/[id]/page.tsx`.
+
+**File yang diubah:** `src/lib/nav.ts`, `src/components/dashboard/nav-icons.tsx`, `src/app/guru/kuis/page.tsx`.
+
+**Hasil:** Guru membuat kuis + soal pilihan ganda dengan kunci; siswa mengerjakan dengan timer dan tidak bisa mengulang; skor dihitung otomatis dan masuk ke rekap nilai.
+
+---
+
+### CP-9 — Pengujian & Dokumentasi ⏳ Belum dimulai
 
