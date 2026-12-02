@@ -1,7 +1,7 @@
 # Progress Pengerjaan — LMS NUURUSSAADAH
 
 > Terakhir diperbarui: 2026-11-18
-> Status keseluruhan: **CP-8 SELESAI**, siap lanjut CP-9
+> Status keseluruhan: **CP-9 SELESAI**, siap lanjut CP-10
 
 ---
 
@@ -18,7 +18,7 @@
 | CP-6 | Tugas & submission | ✅ Selesai |
 | CP-7 | Nilai | ✅ Selesai |
 | CP-8 | Kuis/UTS | ✅ Selesai |
-| CP-9 | Pengujian & dokumentasi | ⏳ Belum |
+| CP-9 | Pengujian & dokumentasi | ✅ Selesai |
 | CP-10 | Deployment | ⏳ Belum |
 
 ---
@@ -162,13 +162,14 @@ npx prisma db seed
 
 ---
 
-## 8. Langkah Berikutnya (CP-9)
+## 8. Langkah Berikutnya (CP-10)
 
-1. Tambahkan pengujian otomatis (unit untuk `quiz-rules`/validators, integrasi untuk actions).
-2. Audit akses server: pastikan semua action memakai `requireRole` + cek kepemilikan.
-3. Rapikan UI responsif & state kosong, cek aksesibilitas dasar (label, fokus).
-4. Lengkapi README: prasyarat, setup MariaDB, migrasi, seed, akun demo.
-5. Pastikan `npm run lint` dan `npm run build` bersih, dokumentasikan hasil.
+1. Siapkan database produksi (MariaDB/MySQL).
+2. Set environment produksi: `DATABASE_URL`, `AUTH_SECRET` (nilai baru, jangan pakai nilai dev).
+3. Jalankan `npx prisma migrate deploy` (+ seed bila perlu) di server.
+4. Konfigurasi build & jalankan: `npm run build` lalu `npm start`, atau image Docker.
+5. Karena upload disimpan di `public/uploads`, siapkan volume persisten (atau migrasi ke object storage).
+6. Smoke test setelah deploy: login tiap role, buat materi, kumpulkan tugas, kerjakan kuis.
 
 ---
 
@@ -634,5 +635,50 @@ npx prisma db seed
 
 ---
 
-### CP-9 — Pengujian & Dokumentasi ⏳ Belum dimulai
+### CP-9 — Pengujian & Dokumentasi ✅
+
+**Tujuan:** Menambah pengujian otomatis, audit keamanan, dan dokumentasi penggunaan.
+
+**Yang dikerjakan:**
+
+1. **Infrastruktur test**
+   - `npm install -D vitest` → **Vitest 5.1.2**.
+   - Masalah: Vitest 5 mensyaratkan `@types/node` ≥ 22, sedangkan proyek memakai `^20` → konflik peer dependency. Solusi: naikkan ke `@types/node@^24` (runtime Node 24).
+   - `vitest.config.mts` — environment `node`, include `tests/**/*.test.ts`, alias `@` → `src`. Ekstensi `.mts` dipilih karena config `.ts` dimuat sebagai CommonJS dan memunculkan peringatan Vite (`ESM syntax in a file loaded as CommonJS`).
+   - Script baru: `npm test` (`vitest run`) dan `npm run test:watch`.
+
+2. **Berkas pengujian (44 tes, 4 file)**
+   - `tests/quiz-rules.test.ts` (9) — status kuis (terbuka/tanpa jadwal, belum dibuka, ditutup, prioritas jadwal), label state, dan `quizDeadline` (durasi saja, endAt lebih awal, endAt lebih lambat).
+   - `tests/quiz-validators.test.ts` (14) — `quizSchema` (durasi 0/601, judul pendek, tanggal invalid), `questionSchema` (tepat satu jawaban benar, 0/2 benar, 1 & 7 pilihan, poin 0), `quizDetailSchema` (daftar kosong).
+   - `tests/validators.test.ts` (15) — `classSchema`, `enrollSchema`, `materialSchema` (URL), `assignmentSchema` (dueDate), `submissionSchema`, `gradeSchema` (coerce string, batas 0–100, bukan angka).
+   - `tests/scoring.test.ts` (6) — perhitungan skor berbobot poin (25 dari 10/40), semua benar = 100, semua salah = 0, tidak dijawab tidak dihitung benar, kuis tanpa soal, pembulatan 2 desimal (33.33).
+
+3. **Audit keamanan akses**
+   - Memeriksa seluruh `src/app/actions/*.ts`: **semua** fungsi yang melakukan mutasi memanggil `requireRole(...)` sebelum menyentuh database (auth, classes, materials, assignments, grades, quizzes). Tidak ditemukan action tanpa proteksi role.
+   - Kepemilikan data tetap dicek per aksi (guru hanya kelas yang diampu, siswa hanya kelas yang diikuti).
+
+4. **Dokumentasi**
+   - `README.md` ditulis ulang total: tabel fitur per role, stack + versi, prasyarat, langkah instalasi (DB → migrasi → seed → dev), environment variables, akun demo, daftar perintah, struktur proyek, model data + aturan unik, bagian keamanan, dan catatan teknis khusus (proxy Next 16, Prisma 7 config, batas body Server Actions, NODE_ENV dev).
+
+5. **Aksesibilitas dasar**
+   - `<html lang="en">` → `lang="id"` (seluruh UI berbahasa Indonesia).
+   - Form login sudah memiliki `<Label htmlFor>` yang terhubung ke input serta `autoComplete="email"` / `"current-password"`.
+
+6. **Verifikasi menyeluruh**
+   - `npm test` → **44/44 lulus**, tanpa peringatan.
+   - `npm run lint` → **bersih**.
+   - `npm run build` → **berhasil** (27 route).
+   - Smoke test HTTP 15 halaman utama lintas 3 role → **semua 200, 0 kegagalan**.
+   - Matriks isolasi role 6 skenario (siswa→guru, siswa→admin, admin→siswa, guru→admin, guru→siswa, admin→guru) → **semua 307 dengan tujuan yang benar**; anonymous ke `/admin` → 307.
+   - Dev server dihentikan, port 3123 bebas.
+
+**File yang dibuat:** `vitest.config.mts`, `tests/quiz-rules.test.ts`, `tests/quiz-validators.test.ts`, `tests/validators.test.ts`, `tests/scoring.test.ts`.
+
+**File yang diubah:** `package.json` (script + devDeps), `README.md`, `src/app/layout.tsx`.
+
+**Hasil:** Logika inti (penjadwalan kuis, auto-scoring, validasi) terlindungi unit test; seluruh permukaan akses terverifikasi; proyek terdokumentasi dan siap dijalankan orang lain.
+
+---
+
+### CP-10 — Deployment ⏳ Belum dimulai
 
