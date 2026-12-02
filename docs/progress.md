@@ -744,9 +744,41 @@ Seluruh checkpoint **CP-0 s.d. CP-10 selesai**.
 
 **Langkah opsional lanjutan (di luar cakupan rencana awal):**
 
-- Halaman admin untuk CRUD pengguna (menu sudah ada, masih placeholder).
+- ✅ **CRUD pengguna untuk Admin** — dikerjakan setelah CP-10 (lihat bagian 11).
 - Reset password / ganti password mandiri.
 - Migrasi penyimpanan upload ke object storage (S3/R2) untuk multi-instance.
 - Pagination & pencarian pada tabel yang datanya bisa besar.
 - Integrasi CI (jalankan `npm test`, `lint`, `build` di setiap PR).
+
+---
+
+## 11. Tambahan Pasca-CP-10 — Manajemen Pengguna (Admin)
+
+**Latar:** menu Admin → Pengguna sebelumnya hanya placeholder. Celah ini ditutup.
+
+**Yang dikerjakan:**
+
+1. **Validasi** (`src/lib/validators/user.ts`)
+   - `createUserSchema` — nama 2–100, email (di-`toLowerCase()`), password 8–72, role enum `ADMIN|GURU|SISWA`.
+   - `updateUserSchema` — sama tanpa mewajibkan password; bila diisi harus ≥8 karakter.
+
+2. **Server Actions** (`src/app/actions/users.ts`) — semua `requireRole("ADMIN")`:
+   - `createUserAction` — tolak email duplikat, hash password bcrypt.
+   - `updateUserAction` — cek email dipakai user lain; **cegah admin mengubah role akunnya sendiri**; **cegah menurunkan role guru yang masih mengampu kelas** (agar tidak melanggar FK `onDelete: Restrict`); password hanya di-hash bila diisi.
+   - `deleteUserAction` — tidak dapat menghapus akun sendiri, dan menolak menghapus guru yang masih mengampu kelas.
+
+3. **Komponen & halaman**
+   - `user-form.tsx` (nama, email, role Select, password kondisional), `user-dialog.tsx` (buat/ubah), `delete-user-button.tsx` (dengan `disabled` + alasan).
+   - `/admin/pengguna` — tabel pengguna + badge jumlah per role, kolom keterangan (guru: jumlah kelas diampu; siswa: kelas diikuti), penanda "(Anda)" untuk akun sendiri.
+
+4. **Verifikasi**
+   - Unit test baru `tests/user-validators.test.ts` (10 tes) → total **54 tes lulus**.
+   - Uji DB: create sukses, **email duplikat ditolak**, update nama & password benar-benar berubah (diverifikasi dengan `bcrypt.compare`), **hapus guru yang masih mengampu kelas diblokir**, setelah kelas dihapus user bisa dihapus, cleanup 0 sisa.
+   - Uji HTTP: admin `/admin/pengguna` → **200** dan menampilkan data seed; guru → **307** `/guru`; siswa → **307** `/siswa`.
+   - `npm run lint` bersih, `npm run build` berhasil (27 route).
+   - Dev server dihentikan, port bebas.
+
+**File dibuat:** `src/lib/validators/user.ts`, `src/app/actions/users.ts`, `src/components/users/{user-form,user-dialog,delete-user-button}.tsx`, `tests/user-validators.test.ts`.
+
+**File diubah:** `src/app/admin/pengguna/page.tsx`.
 
